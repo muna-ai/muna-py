@@ -1,3 +1,6 @@
+## 0.1.43
+*INCOMPLETE*
+
 ## 0.1.42
 + Added `beta.Annotations.EmbeddingTexts` annotation method for text embedding inputs in OpenAI-compatible embedding client.
 + Added `beta.Annotations.EmbeddingImages` annotation method for image embedding inputs in OpenAI-compatible embedding client.
