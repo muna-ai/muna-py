@@ -100,8 +100,8 @@ class Annotations:
         **kwargs
     ) -> Parameter:
         """
-        Decoded images referenced by `{"type": "image"}` content parts,
-        in order of appearance across the conversation.
+        Decoded images referenced by chat content parts, in their order
+        of appearance across the conversation.
         """
         return Parameter(
             name="",
@@ -125,6 +125,47 @@ class Annotations:
             name="",
             description=description,
             denotation="openai.chat.completions.tools",
+            **kwargs
+        )
+
+    @classmethod
+    def EmbeddingTexts(
+        cls,
+        *,
+        description: str,
+        context_length: int | None = None,
+        batch: BatchConfig | None = None,
+        **kwargs
+    ) -> Parameter:
+        """
+        Text embedding inputs. The optional context length is the token limit
+        per text, including tokenizer special tokens, enforced by the predictor.
+        """
+        return Parameter(
+            name="",
+            description=description,
+            denotation="openai.embeddings.texts",
+            context_length=context_length,
+            batch=batch,
+            **kwargs
+        )
+
+    @classmethod
+    def EmbeddingImages(
+        cls,
+        *,
+        description: str,
+        batch: BatchConfig | None = None,
+        **kwargs
+    ) -> Parameter:
+        """
+        Decoded image embedding inputs, in their order within the request.
+        """
+        return Parameter(
+            name="",
+            description=description,
+            denotation="openai.embeddings.images",
+            batch=batch,
             **kwargs
         )
 

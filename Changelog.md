@@ -1,5 +1,8 @@
 ## 0.1.42
-*INCOMPLETE*
++ Added `beta.Annotations.EmbeddingTexts` annotation method for text embedding inputs in OpenAI-compatible embedding client.
++ Added `beta.Annotations.EmbeddingImages` annotation method for image embedding inputs in OpenAI-compatible embedding client.
++ Added support for base64 image data URIs in `muna.beta.openai.embeddings.create` method.
++ Updated embedding adapters to require explicit embedding input annotations. Embedding models with unannotated inputs will be rejected.
 
 ## 0.1.41
 + Minor updates.

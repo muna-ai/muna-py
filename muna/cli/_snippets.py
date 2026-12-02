@@ -38,7 +38,11 @@ def deployment_snippet(
     ):
         adapter = adapter_type.from_signature(signature)
         if adapter is not None:
-            return openai_snippet(adapter.kind, tag, base_url)
+            return openai_snippet(
+                adapter.kind, tag, base_url,
+                image_embeddings=isinstance(adapter, OpenAIEmbeddingsAdapter) and adapter.images is not None,
+                text_embeddings=isinstance(adapter, OpenAIEmbeddingsAdapter) and adapter.input is not None
+            )
     return None
 
 def print_deployment_example(
@@ -59,7 +63,10 @@ def print_deployment_example(
 def openai_snippet(
     kind: str,
     model: str,
-    base_url: str
+    base_url: str,
+    *,
+    image_embeddings: bool = False,
+    text_embeddings: bool = True
 ) -> str:
     # All snippets use the official OpenAI client. Credentials stay in the
     # environment; the CLI never embeds an actual key in the example.
@@ -162,6 +169,13 @@ def openai_snippet(
             print(response.text)
         ''',
     }
+    if kind == "openai.embeddings.create" and image_embeddings:
+        inputs = (['"Hello, world!"'] if text_embeddings else [])
+        inputs.append('"data:image/png;base64,..."')
+        examples[kind] = examples[kind].replace(
+            'input=["Hello, world!"],',
+            "input=[\n" + "\n".join("                    " + item + "," for item in inputs) + "\n                ],"
+        )
     if kind in (
         "openai.images.generate", "openai.images.edit",
         "openai.images.edit.depth", "openai.images.edit.model3d"

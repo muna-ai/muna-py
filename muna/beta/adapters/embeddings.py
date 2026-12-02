@@ -4,14 +4,20 @@
 #
 
 from __future__ import annotations
-from base64 import b64encode
+from base64 import b64decode, b64encode
+from binascii import Error as Base64Error
+from io import BytesIO
+from PIL import Image
 from numpy import ndarray
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from typing import Literal
 
 from ...types import Dtype, Parameter, Prediction, Signature, Value
+from .completions import ChatCompletionContentPartImage, ChatCompletionContentPartText
 from ._adapter import Adapter
 from ._utils import decode, get_parameter, result, validate_inputs, INTEGERS
+
+EmbeddingInput = str | ChatCompletionContentPartText | ChatCompletionContentPartImage
 
 class Embedding(BaseModel):
     object: Literal["embedding"]
@@ -35,10 +41,11 @@ class OpenAIEmbeddingsOptions(BaseModel, **ConfigDict(extra="forbid", frozen=Tru
 
 class OpenAIEmbeddingsAdapter(Adapter[Prediction, OpenAIEmbeddingsOptions, EmbeddingCreateResponse]):
     """
-    Prepare text inputs and adapt an embedding matrix with optional token usage.
+    Split text and image inputs and adapt the predictor's embedding matrix.
     """
     kind: Literal["openai.embeddings.create"] = Field("openai.embeddings.create", init=False)
-    input: Parameter
+    input: Parameter | None = None
+    images: Parameter | None = None
     output: int
     dimensions: Parameter | None = None
     usage: int | None = None
@@ -51,10 +58,21 @@ class OpenAIEmbeddingsAdapter(Adapter[Prediction, OpenAIEmbeddingsOptions, Embed
         signature = signature.model_copy(deep=True)
         # Text input
         _, input = get_parameter(
-            [param for param in signature.inputs if not param.optional],
-            dtype=Dtype.list
+            signature.inputs,
+            dtype=Dtype.list,
+            denotation="openai.embeddings.texts"
         )
-        if input is None:
+        _, images = get_parameter(
+            signature.inputs,
+            dtype=Dtype.image_list,
+            denotation="openai.embeddings.images"
+        )
+        # Reject ambiguous bindings even when another modality is available.
+        if sum(p.dtype == Dtype.list and p.denotation == "openai.embeddings.texts" for p in signature.inputs) > 1:
+            return None
+        if sum(p.dtype == Dtype.image_list and p.denotation == "openai.embeddings.images" for p in signature.inputs) > 1:
+            return None
+        if input is None and images is None:
             return None
         # Matryoshka dimensions
         _, dimensions = get_parameter(
@@ -62,8 +80,10 @@ class OpenAIEmbeddingsAdapter(Adapter[Prediction, OpenAIEmbeddingsOptions, Embed
             dtype=INTEGERS,
             denotation="openai.embeddings.dims"
         )
+        if sum(p.dtype in INTEGERS and p.denotation == "openai.embeddings.dims" for p in signature.inputs) > 1:
+            return None
         # Validate inputs
-        if not validate_inputs(signature, [input, dimensions]):
+        if not validate_inputs(signature, [input, images, dimensions]):
             return None
         # Embedding matrix
         output, _ = get_parameter(
@@ -80,6 +100,7 @@ class OpenAIEmbeddingsAdapter(Adapter[Prediction, OpenAIEmbeddingsOptions, Embed
         )
         return cls(
             input=input,
+            images=images,
             output=output,
             dimensions=dimensions,
             usage=signature.outputs.index(usage) if usage is not None else None
@@ -88,13 +109,47 @@ class OpenAIEmbeddingsAdapter(Adapter[Prediction, OpenAIEmbeddingsOptions, Embed
     def inputs(
         self,
         *,
-        input: str | list[str],
+        input: EmbeddingInput | list[EmbeddingInput | dict],
         dimensions: int | None = None
     ) -> dict[str, Value]:
         """
         Create prediction inputs from an embeddings request.
         """
-        inputs = { self.input.name: [input] if isinstance(input, str) else input }
+        match input:
+            case list() as items:
+                pass
+            case _:
+                items = [input]
+        if not items:
+            raise ValueError("input must contain at least one item")
+        texts, images = [], []
+        for raw in items:
+            item = _EMBEDDING_INPUT.validate_python(raw, strict=True)
+            match item:
+                case ChatCompletionContentPartImage(image_url=image_url):
+                    url = image_url.url
+                case str() as url if url.startswith("data:image/"):
+                    pass
+                case ChatCompletionContentPartText(text=text):
+                    texts.append(text)
+                    continue
+                case str() as text:
+                    texts.append(text)
+                    continue
+            if self.images is None:
+                raise ValueError("This predictor does not support image input")
+            images.append(_decode_image(url))
+        if texts and self.input is None:
+            raise ValueError("This predictor does not support text input")
+        if images and self.images is None:
+            raise ValueError("This predictor does not support image input")
+        inputs = {}
+        # Bind empty lists too: required list parameters may intentionally use
+        # emptiness to express an unused modality. Exclusivity is predictor policy.
+        if self.input is not None:
+            inputs[self.input.name] = texts
+        if self.images is not None:
+            inputs[self.images.name] = images
         if self.dimensions is not None and dimensions is not None:
             inputs[self.dimensions.name] = dimensions
         return inputs
@@ -129,3 +184,20 @@ class OpenAIEmbeddingsAdapter(Adapter[Prediction, OpenAIEmbeddingsOptions, Embed
             ) for index, vector in enumerate(matrix)],
             usage=usage
         )
+
+def _decode_image(url: str) -> Image.Image:
+    """
+    Materialize image pixels before the adapter hands inputs to prediction.
+    """
+    header, separator, payload = url.partition(",")
+    if not separator or not header.startswith("data:image/") or not header.endswith(";base64"):
+        raise ValueError("Image inputs must be base64 image data URLs; inline remote URLs before binding")
+    try:
+        encoded = b64decode(payload, validate=True)
+        with Image.open(BytesIO(encoded)) as image:
+            image.load()
+            return image.copy()
+    except (Base64Error, OSError, ValueError) as error:
+        raise ValueError("Cannot decode embedding image") from error
+
+_EMBEDDING_INPUT = TypeAdapter(EmbeddingInput)

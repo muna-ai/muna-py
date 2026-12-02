@@ -31,8 +31,8 @@ DOWNLOAD_MAX_FILES = 16                          # parallel connections for hf_t
 
 class MunaAPIError(Exception):
 
-    def __init__(self, message: str, status_code: int):
-        message = message.strip() or "The API returned an empty error response."
+    def __init__(self, message: str | None, status_code: int):
+        message = (message or "").strip() or "The API returned an empty error response."
         super().__init__(message, status_code)
         self.message = message
         self.status_code = status_code

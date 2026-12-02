@@ -66,7 +66,8 @@ CASES = [
             "inputs": [
                 {
                     "name": "texts",
-                    "dtype": "list"
+                    "dtype": "list",
+                    "denotation": "openai.embeddings.texts"
                 }
             ],
             "outputs": [

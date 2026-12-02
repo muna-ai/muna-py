@@ -8,8 +8,8 @@ from typing import Literal
 from ...services import PredictorService, PredictionService
 from ...types import Acceleration, Device
 from ..adapters import (
-    EmbeddingCreateResponse, OpenAIEmbeddingsAdapter,
-    OpenAIEmbeddingsOptions
+    EmbeddingCreateResponse, EmbeddingInput,
+    OpenAIEmbeddingsAdapter, OpenAIEmbeddingsOptions
 )
 
 class EmbeddingService:
@@ -29,7 +29,7 @@ class EmbeddingService:
     def create(
         self,
         *,
-        input: str | list[str],
+        input: EmbeddingInput | list[EmbeddingInput | dict],
         model: str,
         dimensions: int | None=None,
         encoding_format: Literal["float", "base64"] | None=None,
@@ -37,10 +37,10 @@ class EmbeddingService:
         devices: list[Device | str] | None=None
     ) -> EmbeddingCreateResponse:
         """
-        Create an embedding vector representing the input text.
+        Create embeddings from texts and base64 image data URLs.
 
         Parameters:
-            input (str | list): Input text to embed. The input must not exceed the max input tokens for the model.
+            input (str | list): Texts, image data URLs, or typed text/image content parts.
             model (str): Embedding model tag.
             dimensions (int): The number of dimensions the resulting output embeddings should have. Only supported by Matryoshka embedding models.
             encoding_format (str): The format to return the embeddings in.
@@ -58,7 +58,10 @@ class EmbeddingService:
             self.__cache[model] = adapter
         # Create prediction
         adapter = self.__cache[model]
-        inputs = adapter.inputs(input=input, dimensions=dimensions)
+        inputs = adapter.inputs(
+            input=input,
+            dimensions=dimensions
+        )
         prediction = self.__predictions.create(
             tag=model,
             inputs=inputs,
