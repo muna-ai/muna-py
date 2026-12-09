@@ -33,6 +33,7 @@ class SpeechService:
         voice: str | None = None,
         response_format: SpeechResponseFormat="mp3",
         speed: float=1.,
+        instructions: str | None=None,
         stream_format: SpeechStreamFormat="audio",
         acceleration: Acceleration="local_auto",
         devices: list[Device | str] | None=None
@@ -46,6 +47,7 @@ class SpeechService:
             voice (str | None): Voice to use when generating the audio.
             response_format ("mp3" | "opus" | "aac" | "flac" | "wav" | "pcm"): Audio output format.
             speed (float): The speed of the generated audio. Defaults to 1.0.
+            instructions (str | None): Control the voice of your generated audio with additional instructions.
             stream_format ("audio" | "sse"):  The format to stream the audio in.
             acceleration (Acceleration): Prediction acceleration.
             devices (list): Local compute devices.
@@ -64,7 +66,8 @@ class SpeechService:
         inputs = adapter.inputs(
             input=input,
             voice=voice,
-            speed=speed
+            speed=speed,
+            instructions=instructions
         )
         prediction = self.__predictions.create(
             tag=model,

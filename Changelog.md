@@ -1,10 +1,10 @@
 ## 0.1.44
-*INCOMPLETE*
++ Added `beta.Annotations.SpeechInstructions` annotation method to specify voice generation options in speech models.
 
 ## 0.1.43
-+ Added `beta.Annotations.SpeechPrompt` to explicitly identify text to synthesize as speech.
-+ Refactored `beta.Annotations.AudioVoice` annotation method `SpeechVoice`.
-+ Refactored `beta.Annotations.AudioSpeed` annotation method `SpeechSpeed`.
++ Added `beta.Annotations.SpeechPrompt` annotation method to explicitly identify text to synthesize as speech.
++ Refactored `beta.Annotations.AudioVoice` annotation method to `SpeechVoice`.
++ Refactored `beta.Annotations.AudioSpeed` annotation method to `SpeechSpeed`.
 + Speech adapters now require an explicit `SpeechPrompt` instead of an unannotated text input.
 
 ## 0.1.42

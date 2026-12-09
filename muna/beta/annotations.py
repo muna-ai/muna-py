@@ -427,6 +427,23 @@ class Annotations:
         )
 
     @classmethod
+    def SpeechInstructions(
+        cls,
+        *,
+        description: str,
+        **kwargs
+    ) -> Parameter:
+        """
+        Instructions to control the voice of generated speedh.
+        """
+        return Parameter(
+            name="",
+            description=description,
+            denotation="openai.audio.speech.instructions",
+            **kwargs
+        )
+
+    @classmethod
     def SpeechPrompt(
         cls,
         *,

@@ -8,6 +8,7 @@ from pytest import mark, raises
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from muna.beta import Annotations
 from muna.beta.adapters import (
     AnthropicMessagesAdapter, OpenAICompletionsAdapter, OpenAIDepthAdapter,
     OpenAIEmbeddingsAdapter, OpenAIImageEditAdapter, OpenAIImageGenerationAdapter,
@@ -15,6 +16,7 @@ from muna.beta.adapters import (
 )
 from muna.beta.adapters._utils import get_parameter
 from muna.beta.openai.embeddings import EmbeddingService
+from muna.beta.openai.speech import SpeechService
 from muna.types import Parameter, Prediction, Signature
 
 CASES = [
@@ -328,3 +330,47 @@ def test_parameter_lookup_returns_none_unless_exactly_one_parameter_matches():
     assert get_parameter([first], dtype="float32") == (None, None)
     assert get_parameter([first], dtype="string", denotation="prompt") == (0, first)
     assert get_parameter([first, second], dtype="string", denotation="prompt") == (None, None)
+
+def test_speech_delivery_instructions(monkeypatch):
+    signature = Signature.model_validate(next(payload for adapter, payload in CASES if adapter is OpenAISpeechAdapter))
+    parameter = Annotations.SpeechInstructions(
+        description="Delivery style.",
+        dtype="string",
+        optional=True
+    )
+    signature.inputs.append(parameter.model_copy(update={"name": "delivery"}))
+    adapter = OpenAISpeechAdapter.from_signature(signature)
+    assert adapter.inputs(input="Hello", voice="S0") == {"text": "Hello", "voice": "S0"}
+    assert adapter.inputs(input="Hello", voice="S0", instructions="Speak calmly.") == {
+        "text": "Hello", "voice": "S0", "delivery": "Speak calmly."
+    }
+    predictions = SimpleNamespace(create=Mock(return_value=object()))
+    predictors = SimpleNamespace(retrieve=Mock(return_value=SimpleNamespace(signature=signature)))
+    response = object()
+    monkeypatch.setattr(OpenAISpeechAdapter, "adapt", lambda *args, **kwargs: response)
+    service = SpeechService(predictors, predictions)
+    assert service.create(model="@test/speech", input="Hello", voice="S0", instructions="Speak calmly.") is response
+    assert predictions.create.call_args.kwargs["inputs"]["delivery"] == "Speak calmly."
+
+@mark.parametrize("instructions", [None, "", "   "])
+def test_speech_without_delivery_support_accepts_no_instructions(instructions):
+    signature = Signature.model_validate(next(payload for adapter, payload in CASES if adapter is OpenAISpeechAdapter))
+    adapter = OpenAISpeechAdapter.from_signature(signature)
+    assert adapter.inputs(input="Hello", voice="S0", instructions=instructions) == {"text": "Hello", "voice": "S0"}
+
+def test_speech_without_delivery_support_rejects_instructions():
+    signature = Signature.model_validate(next(payload for adapter, payload in CASES if adapter is OpenAISpeechAdapter))
+    adapter = OpenAISpeechAdapter.from_signature(signature)
+    with raises(ValueError, match="does not support instructions"):
+        adapter.inputs(input="Hello", voice="S0", instructions="Speak calmly.")
+
+@mark.parametrize("invalid", ["duplicate", "wrong_dtype"])
+def test_speech_delivery_annotations_reject_ambiguous_or_wrong_types(invalid):
+    signature = Signature.model_validate(next(payload for adapter, payload in CASES if adapter is OpenAISpeechAdapter))
+    parameter = Annotations.SpeechInstructions(description="Delivery style.", dtype="string", optional=True)
+    signature.inputs.append(parameter.model_copy(update={"name": "delivery"}))
+    if invalid == "duplicate":
+        signature.inputs.append(parameter.model_copy(update={"name": "other_delivery"}))
+    else:
+        signature.inputs[-1].dtype = "bool"
+    assert OpenAISpeechAdapter.from_signature(signature) is None

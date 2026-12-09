@@ -38,6 +38,7 @@ class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechCreateR
     output: int
     sample_rate: int
     speed: Parameter | None = None
+    instructions: Parameter | None = None
 
     @classmethod
     def from_signature(cls, signature: Signature) -> OpenAISpeechAdapter | None:
@@ -64,16 +65,22 @@ class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechCreateR
             dtype=FLOATS,
             denotation="openai.audio.speech.speed"
         )
+        _, instructions = get_parameter(
+            signature.inputs,
+            dtype=Dtype.string,
+            denotation="openai.audio.speech.instructions"
+        )
         # Even optional duplicate roles make the signature ambiguous.
         for denotation, parameter in (
             ("openai.audio.speech.input", input),
             ("openai.audio.speech.voice", voice),
-            ("openai.audio.speech.speed", speed)
+            ("openai.audio.speech.speed", speed),
+            ("openai.audio.speech.instructions", instructions)
         ):
             count = sum(param.denotation == denotation for param in signature.inputs)
             if count > 1 or (count and parameter is None):
                 return None
-        if not validate_inputs(signature, [input, voice, speed]):
+        if not validate_inputs(signature, [input, voice, speed, instructions]):
             return None
         # Audio output
         output, audio = get_parameter(
@@ -90,6 +97,7 @@ class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechCreateR
             input=input,
             voice=voice,
             speed=speed,
+            instructions=instructions,
             output=output,
             sample_rate=audio.sample_rate
         )
@@ -99,9 +107,17 @@ class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechCreateR
         *,
         input: str,
         voice: str | None = None,
-        speed: float = 1.
+        speed: float = 1.,
+        instructions: str | None = None
     ) -> dict[str, Value]:
         inputs = { self.input.name: input }
+        if self.instructions is not None:
+            if instructions is not None:
+                inputs[self.instructions.name] = instructions
+            elif not self.instructions.optional:
+                raise ValueError("This speech predictor requires instructions")
+        elif instructions is not None and instructions.strip():
+            raise ValueError("This speech predictor does not support instructions")
         if self.voice is not None:
             if voice is not None:
                 inputs[self.voice.name] = voice
