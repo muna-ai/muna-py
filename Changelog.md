@@ -1,3 +1,6 @@
+## 0.1.45
+*INCOMPLETE*
+
 ## 0.1.44
 + Added `beta.Annotations.SpeechInstructions` annotation method to specify voice generation options in speech models.
 
