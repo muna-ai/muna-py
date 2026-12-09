@@ -1,5 +1,8 @@
 ## 0.1.43
-*INCOMPLETE*
++ Added `beta.Annotations.SpeechPrompt` to explicitly identify text to synthesize as speech.
++ Refactored `beta.Annotations.AudioVoice` annotation method `SpeechVoice`.
++ Refactored `beta.Annotations.AudioSpeed` annotation method `SpeechSpeed`.
++ Speech adapters now require an explicit `SpeechPrompt` instead of an unannotated text input.
 
 ## 0.1.42
 + Added `beta.Annotations.EmbeddingTexts` annotation method for text embedding inputs in OpenAI-compatible embedding client.

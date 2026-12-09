@@ -13,8 +13,8 @@ from urllib.parse import quote
 
 from ...api import MunaAPIError, MunaClient
 from .schema import (
-    Deployment, DeploymentPricing, DeploymentProgress,
-    DeploymentTenancy, parse_max_queue_time
+    parse_deployment_owner, parse_max_queue_time, Deployment,
+    DeploymentPricing, DeploymentProgress, DeploymentTenancy, 
 )
 
 class DeploymentError(RuntimeError):
@@ -45,6 +45,7 @@ class DeploymentService:
         self,
         tag: str,
         *,
+        owner: str | None = None,
         tenancy: DeploymentTenancy | None = None,
         max_queue_time: timedelta | str | None = None,
         listed: bool | None = None,
@@ -56,9 +57,10 @@ class DeploymentService:
 
         Parameters:
             tag (str): Predictor tag.
+            owner (str): Destination account username, with or without '@'. Defaults to your personal account for a source model, or retains the account when redeploying an owned alias.
             tenancy (DeploymentTenancy): Whether the deployment shares GPUs with other deployments, or gets full GPU performance. `None` preserves the existing setting, or uses the platform default on creation.
             max_queue_time (timedelta | str): Maximum time a request waits for compute before it is rejected, like '30s' or '10m' (at most 10 minutes). `None` preserves the existing setting, or uses the platform default on creation.
-            listed (bool): Whether a public predictor is listed in the public catalog. Only superusers can set listing. `None` preserves the existing setting.
+            listed (bool): Whether this deployment is public and listed in the catalog. Only superusers can set listing. `None` preserves the existing setting.
             pricing (DeploymentPricing): Prices that callers pay. Only superusers can set pricing.
             progress (Callable): Optional callback for reduced preparation progress.
 
@@ -71,6 +73,7 @@ class DeploymentService:
         """
         body = _CreateDeploymentInput(
             tag=tag,
+            owner=owner,
             listed=listed,
             tenancy=tenancy,
             max_queue_time=(
@@ -81,6 +84,7 @@ class DeploymentService:
             pricing=pricing
         )
         payload = body.model_dump(mode="json", by_alias=True, exclude_none=True)
+        expected_tag = f"@{body.owner}/{tag.rsplit('/', 1)[-1].lower()}" if body.owner else None
         deployment: Deployment | None = None
         while True:
             events = self.client.stream(
@@ -94,7 +98,21 @@ class DeploymentService:
                 for event in events:
                     if event.event in ("deployment", "ready"):
                         snapshot = event.data
-                        if snapshot.tag.lower() != tag.lower() or (deployment and snapshot.id != deployment.id):
+                        # The API returns the customer's alias, not necessarily
+                        # the source tag that was requested. Pin that identity
+                        # across every subsequent snapshot and resume event.
+                        if expected_tag:
+                            matches_request = snapshot.tag.lower() == expected_tag
+                        else:
+                            matches_request = tag.lower() in (
+                                snapshot.tag.lower(), (snapshot.source or snapshot.tag).lower()
+                            )
+                        matches_deployment = deployment is None or (
+                            snapshot.id == deployment.id and
+                            snapshot.tag.lower() == deployment.tag.lower() and
+                            snapshot.source == deployment.source
+                        )
+                        if not matches_request or not matches_deployment:
                             raise DeploymentError(
                                 "Deployment stream changed identity.",
                                 code="invalid_stream",
@@ -121,7 +139,7 @@ class DeploymentService:
                             deployment=deployment
                         )
                     elif event.event == "pending":
-                        if not deployment or event.data.id != deployment.id or event.data.tag.lower() != tag.lower():
+                        if not deployment or event.data.id != deployment.id or event.data.tag.lower() != deployment.tag.lower():
                             raise DeploymentError(
                                 "Deployment resume identity did not match.",
                                 code="invalid_stream",
@@ -205,10 +223,16 @@ class _CreateDeploymentInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     tag: str
+    owner: str | None = None
     tenancy: DeploymentTenancy | None = None
     max_queue_time: timedelta | None = Field(None, serialization_alias="maxQueueTime")
     listed: bool | None = None
     pricing: DeploymentPricing | None = None
+
+    @field_validator("owner")
+    @classmethod
+    def _validate_owner(cls, value: str | None) -> str | None:
+        return parse_deployment_owner(value) if value is not None else None
 
     @field_validator("max_queue_time")
     @classmethod

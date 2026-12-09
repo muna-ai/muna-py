@@ -150,7 +150,8 @@ CASES = [
             "inputs": [
                 {
                     "name": "text",
-                    "dtype": "string"
+                    "dtype": "string",
+                    "denotation": "openai.audio.speech.input"
                 },
                 {
                     "name": "voice",

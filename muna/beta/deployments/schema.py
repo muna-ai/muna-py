@@ -122,7 +122,8 @@ class Deployment(BaseModel):
     Members:
         id (str): Deployment identifier.
         tag (str): Predictor tag.
-        listed (bool): Whether a public predictor is listed in the public catalog.
+        source (str | None): Upstream predictor tag when this is an alias.
+        listed (bool): Whether this deployment is public and listed in the catalog.
         pricing (DeploymentPricing | None): Custom prices or current compute quote.
         tenancy (DeploymentTenancy): Whether the deployment shares GPUs with other deployments.
         max_queue_time (timedelta): Maximum time a request waits for compute before it is rejected.
@@ -131,7 +132,8 @@ class Deployment(BaseModel):
     """
     id: str = Field(description="Deployment identifier.")
     tag: str = Field(description="Predictor tag.")
-    listed: bool = Field(False, description="Whether a public predictor is listed in the public catalog.")
+    source: str | None = Field(None, description="Upstream predictor tag when this is an alias.")
+    listed: bool = Field(False, description="Whether this deployment is public and listed in the catalog.")
     pricing: DeploymentPricing | None = Field(None, description="Custom prices or current compute quote.")
     tenancy: DeploymentTenancy = Field(
         default="shared",
@@ -144,6 +146,14 @@ class Deployment(BaseModel):
     )
     created: str = Field(description="Date created.")
     status: DeploymentStatus | None = Field(None, description="Initial preparation and ongoing health summary.")
+
+def parse_deployment_owner(value: str) -> str:
+    """
+    Normalize an account username, optionally prefixed with @.
+    """
+    if not fullmatch(r"@?[^@/\s:]+", value):
+        raise ValueError("Deployment owner must be an account username, like 'my-org' or '@my-org'")
+    return value.removeprefix("@").lower()
 
 def parse_max_queue_time(value: timedelta | str) -> timedelta:
     """

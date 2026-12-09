@@ -22,7 +22,7 @@ from ..beta.deployments import (
     TokenDeploymentPricing
 )
 from ..api import MunaAPIError
-from ..beta.deployments.schema import parse_max_queue_time
+from ..beta.deployments.schema import parse_deployment_owner, parse_max_queue_time
 from ..beta.deployments import DeploymentProgress
 from ..logging import CustomProgress, CustomProgressTask
 from ..muna import Muna
@@ -37,6 +37,11 @@ def deploy_function(
         help="Predictor tag, or path to a Python module to compile and deploy.",
         metavar="TAG_OR_PATH"
     )],
+    owner: Annotated[str | None, Option(
+        "--owner",
+        help="Deploy under this personal or organization account. Defaults to your account; an existing alias keeps its owner.",
+        metavar="USERNAME"
+    )] = None,
     tenancy: Annotated[DeploymentTenancy | None, Option(
         help="Share GPUs with other deployments."
     )] = None,
@@ -47,7 +52,7 @@ def deploy_function(
     )] = None,
     listed: Annotated[bool | None, Option(
         "--listed/--unlisted",
-        help="List a public predictor in the public catalog (superuser only).",
+        help="Make this deployment public and list it in the catalog (superuser only).",
         hidden=True
     )] = None,
     pricing_kind: Annotated[DeploymentPricingKind | None, Option(
@@ -78,6 +83,7 @@ def deploy_function(
     # Parse before compiling, so that a typo doesn't waste a compile
     try:
         queue_time = parse_max_queue_time(max_queue_time) if max_queue_time is not None else None
+        owner = parse_deployment_owner(owner) if owner is not None else None
     except ValueError as error:
         print(f"[bold red]Error:[/bold red] {error}.")
         raise Exit(code=1)
@@ -94,10 +100,14 @@ def deploy_function(
             tag = compile_predictor(
                 path,
                 muna=muna,
+                owner=owner,
                 required_targets=["x86_64-unknown-linux-gnu"],
                 show_completion=False
             )
             predictor = muna.predictors.retrieve(tag)
+            # Compilation creates a source in its selected account. Deploy it
+            # there as well, including scripts with an explicit @org tag.
+            owner = tag.split("/", 1)[0].removeprefix("@")
         except ValueError as error:
             print(f"[bold red]Error:[/bold red] {error}")
             raise Exit(code=1)
@@ -133,6 +143,7 @@ def deploy_function(
         with _DeploymentProgressDisplay(console) as display:
             deployment = muna.beta.deployments.create(
                 tag,
+                owner=owner,
                 listed=listed,
                 tenancy=tenancy,
                 max_queue_time=queue_time,

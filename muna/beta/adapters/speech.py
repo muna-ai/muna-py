@@ -34,7 +34,7 @@ class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechCreateR
     """
     kind: Literal["openai.audio.speech.create"] = Field("openai.audio.speech.create", init=False)
     input: Parameter
-    voice: Parameter
+    voice: Parameter | None = None
     output: int
     sample_rate: int
     speed: Parameter | None = None
@@ -45,28 +45,34 @@ class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechCreateR
         Create an OpenAI speech adapter from a predictor signature.
         """
         signature = signature.model_copy(deep=True)
-        required = [param for param in signature.inputs if not param.optional]
-        # Voice input
-        _, voice = get_parameter(
-            required,
-            dtype=Dtype.string,
-            denotation="openai.audio.speech.voice"
-        )
-        if voice is None:
-            return None
-        # Text input. Voice is also a string, so exclude it from this lookup.
+        # Explicit prompt annotation opts into speech generation. Voice and
+        # speed are independent capabilities; fixed-voice models omit voice.
         _, input = get_parameter(
-            [param for param in required if param.name != voice.name],
-            dtype=Dtype.string
+            signature.inputs,
+            dtype=Dtype.string,
+            denotation="openai.audio.speech.input"
         )
         if input is None:
             return None
-        # Playback speed
+        _, voice = get_parameter(
+            signature.inputs,
+            dtype=Dtype.string,
+            denotation="openai.audio.speech.voice"
+        )
         _, speed = get_parameter(
             signature.inputs,
             dtype=FLOATS,
             denotation="openai.audio.speech.speed"
         )
+        # Even optional duplicate roles make the signature ambiguous.
+        for denotation, parameter in (
+            ("openai.audio.speech.input", input),
+            ("openai.audio.speech.voice", voice),
+            ("openai.audio.speech.speed", speed)
+        ):
+            count = sum(param.denotation == denotation for param in signature.inputs)
+            if count > 1 or (count and parameter is None):
+                return None
         if not validate_inputs(signature, [input, voice, speed]):
             return None
         # Audio output
@@ -92,10 +98,15 @@ class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechCreateR
         self,
         *,
         input: str,
-        voice: str,
+        voice: str | None = None,
         speed: float = 1.
     ) -> dict[str, Value]:
-        inputs = { self.input.name: input, self.voice.name: voice }
+        inputs = { self.input.name: input }
+        if self.voice is not None:
+            if voice is not None:
+                inputs[self.voice.name] = voice
+            elif not self.voice.optional:
+                raise ValueError("This speech predictor requires a voice")
         if self.speed is not None:
             inputs[self.speed.name] = speed
         return inputs

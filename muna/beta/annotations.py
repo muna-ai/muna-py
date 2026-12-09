@@ -5,7 +5,7 @@
 
 from typing_extensions import deprecated
 
-from ..types import BatchConfig, Dtype, Parameter
+from ..types import BatchConfig, Parameter
 
 class Annotations:
     """
@@ -13,6 +13,7 @@ class Annotations:
     """
 
     @classmethod
+    @deprecated("Use `Annotations.SpeechSpeed` instead.")
     def AudioSpeed(
         cls,
         *,
@@ -22,18 +23,17 @@ class Annotations:
         **kwargs
     ) -> Parameter:
         """
-        Audio speed parameter.
+        Deprecated: Use `Annotations.SpeechSpeed` instead.
         """
-        return Parameter(
-            name="",
+        return cls.SpeechSpeed(
             description=description,
-            denotation="openai.audio.speech.speed",
             min=min,
             max=max,
             **kwargs
         )
 
     @classmethod
+    @deprecated("Use `Annotations.SpeechVoice` instead.")
     def AudioVoice(
         cls,
         *,
@@ -41,12 +41,10 @@ class Annotations:
         **kwargs
     ) -> Parameter:
         """
-        Audio voice parameter.
+        Deprecated: Use `Annotations.SpeechVoice` instead.
         """
-        return Parameter(
-            name="",
+        return cls.SpeechVoice(
             description=description,
-            denotation="openai.audio.speech.voice",
             **kwargs
         )
 
@@ -425,6 +423,61 @@ class Annotations:
             name="",
             description=description,
             denotation="openai.chat.completions.seed",
+            **kwargs
+        )
+
+    @classmethod
+    def SpeechPrompt(
+        cls,
+        *,
+        description: str,
+        **kwargs
+    ) -> Parameter:
+        """
+        Text to synthesize as speech. Opts the predictor into speech generation.
+        """
+        return Parameter(
+            name="",
+            description=description,
+            denotation="openai.audio.speech.input",
+            **kwargs
+        )
+
+    @classmethod
+    def SpeechSpeed(
+        cls,
+        *,
+        description: str,
+        min: float | None = None,
+        max: float | None = None,
+        **kwargs
+    ) -> Parameter:
+        """
+        Speech generation speed parameter.
+        """
+        return Parameter(
+            name="",
+            description=description,
+            denotation="openai.audio.speech.speed",
+            min=min,
+            max=max,
+            **kwargs
+        )
+
+    @classmethod
+    def SpeechVoice(
+        cls,
+        *,
+        description: str,
+        **kwargs
+    ) -> Parameter:
+        """
+        Voice to use when generating speech.
+        """
+        return Parameter(
+            name="",
+            description=description,
+            denotation="openai.audio.speech.voice",
             **kwargs
         )
 

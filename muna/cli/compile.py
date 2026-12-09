@@ -45,6 +45,7 @@ def compile_predictor(
     path: Path,
     *,
     muna: Muna,
+    owner: str | None = None,
     required_targets: list[str] | None = None,
     show_completion: bool = True
 ) -> str:
@@ -67,7 +68,10 @@ def compile_predictor(
             )
             spec: PredictorSpec = func.__predictor_spec
             _validate_required_targets(spec.targets, required_targets)
-            if spec.tag is None:
+            if owner is not None:
+                name = spec.tag.split("/", 1)[1] if spec.tag else func.__name__.replace("_", "-")
+                spec.tag = f"@{owner}/{name}"
+            elif spec.tag is None:
                 user = muna.users.retrieve()
                 spec.tag = f"@{user.username}/{func.__name__.replace('_', '-')}"
             if spec.description is None:
