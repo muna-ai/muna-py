@@ -1,3 +1,6 @@
+## 0.1.44
+*INCOMPLETE*
+
 ## 0.1.43
 + Added `beta.Annotations.SpeechPrompt` to explicitly identify text to synthesize as speech.
 + Refactored `beta.Annotations.AudioVoice` annotation method `SpeechVoice`.
