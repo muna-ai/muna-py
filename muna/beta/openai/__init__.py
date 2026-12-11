@@ -5,6 +5,7 @@
 
 from .models import Model
 from .openai import OpenAIClient
+from .speech import SpeechCreateResponse
 
 from ..adapters.completions import (
     ChatCompletionReasoningEffort, ChatCompletion, ChatCompletionChunk,
@@ -17,5 +18,5 @@ from ..adapters.completions import (
 )
 from ..adapters.embeddings import Embedding, EmbeddingCreateResponse
 from ..adapters.images import ImageData, ImageResponse
-from ..adapters.speech import SpeechCreateResponse, SpeechResponseFormat, SpeechStreamFormat
+from ..adapters.speech import SpeechResponseFormat, SpeechStreamFormat
 from ..adapters.transcriptions import Transcription

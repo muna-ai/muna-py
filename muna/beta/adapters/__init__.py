@@ -14,7 +14,7 @@ from .images import ImageData, ImageResponse, OpenAIImageGenerationAdapter
 from .model3d import OpenAIModel3DAdapter, OpenAIModel3DOptions
 from .messages import AnthropicMessagesAdapter, AnthropicMessagesOptions
 from .speech import (
-    OpenAISpeechAdapter, OpenAISpeechOptions, SpeechCreateResponse,
+    OpenAISpeechAdapter, OpenAISpeechOptions, SpeechAdapterResponse,
     SpeechResponseFormat, SpeechStreamFormat
 )
 from .system_one import TypeSafeSystemOneAdapter, TypeSafeSystemOneOptions

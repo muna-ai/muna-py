@@ -6,7 +6,6 @@
 from __future__ import annotations
 from numpy import ascontiguousarray, ndarray
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
-from requests import Response
 from typing import Literal
 
 from ...c import Value as NativeValue
@@ -18,9 +17,14 @@ from ._utils import decode, get_parameter, result, FLOATS
 SpeechResponseFormat = Literal["mp3", "opus", "aac", "flac", "wav", "pcm"]
 SpeechStreamFormat = Literal["audio", "sse"]
 
-class SpeechCreateResponse(BaseModel, **ConfigDict(arbitrary_types_allowed=True)):
+class SpeechAdapterResponse(BaseModel):
+    """
+    Encoded audio and measurement facts, independent of HTTP response construction.
+    """
     content: bytes
-    response: Response
+    mime: str
+    duration: float = Field(description="Generated audio duration in seconds.")
+    latency: float | None = Field(description="Native predictor latency in milliseconds, excluding audio encoding and transport.")
 
 class OpenAISpeechOptions(BaseModel, **ConfigDict(extra="forbid", frozen=True, strict=True)):
     """
@@ -29,7 +33,7 @@ class OpenAISpeechOptions(BaseModel, **ConfigDict(extra="forbid", frozen=True, s
     response_format: SpeechResponseFormat = "mp3"
     stream_format: Literal["audio"] = "audio"
 
-class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechCreateResponse]):
+class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechAdapterResponse]):
     """
     Prepare speech inputs and encode native or remote PCM predictions.
     """
@@ -144,7 +148,7 @@ class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechCreateR
         self,
         prediction: Prediction,
         options: OpenAISpeechOptions | None = None
-    ) -> SpeechCreateResponse:
+    ) -> SpeechAdapterResponse:
         options = options or OpenAISpeechOptions()
         audio = decode(result(prediction, self.output), Dtype.float32)
         if not isinstance(audio, ndarray) or audio.dtype != "float32" or audio.ndim not in (1, 2):
@@ -157,12 +161,12 @@ class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechCreateR
             sample_rate=self.sample_rate,
             response_format=options.response_format
         )
-        response = Response()
-        response.status_code = 200
-        response.headers["Content-Type"] = content_type
-        response.headers["Content-Length"] = str(len(content))
-        response._content = content
-        return SpeechCreateResponse(content=content, response=response)
+        return SpeechAdapterResponse(
+            content=content,
+            mime=content_type,
+            duration=audio.shape[0] / self.sample_rate,
+            latency=prediction.latency
+        )
 
 def _create_response_data(
     audio: ndarray,

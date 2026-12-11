@@ -13,11 +13,13 @@ from unittest.mock import Mock
 from muna.beta import Annotations
 from muna.beta.adapters import (
     AnthropicMessagesAdapter, OpenAICompletionsAdapter, OpenAIDepthAdapter,
-    OpenAIEmbeddingsAdapter, OpenAIImageEditAdapter, OpenAIImageGenerationAdapter, OpenAIModel3DAdapter,
-    OpenAISpeechAdapter, OpenAITranscriptionsAdapter, TypeSafeSystemOneAdapter,
+    OpenAIEmbeddingsAdapter, OpenAIImageEditAdapter, OpenAIImageGenerationAdapter,
+    OpenAIModel3DAdapter, OpenAISpeechAdapter, OpenAISpeechOptions,
+    OpenAITranscriptionsAdapter, TypeSafeSystemOneAdapter,
 )
 from muna.beta.adapters._utils import get_parameter
 from muna.beta.types import Audio
+from muna.beta.openai import SpeechCreateResponse
 from muna.beta.openai.embeddings import EmbeddingService
 from muna.beta.openai.speech import SpeechService
 from muna.types import Parameter, Prediction, Signature
@@ -358,7 +360,7 @@ def test_parameter_lookup_returns_none_unless_exactly_one_parameter_matches():
     assert get_parameter([first], dtype="string", denotation="prompt") == (0, first)
     assert get_parameter([first, second], dtype="string", denotation="prompt") == (None, None)
 
-def test_speech_delivery_instructions(monkeypatch):
+def test_speech_delivery_instructions():
     signature = Signature.model_validate(next(payload for adapter, payload in CASES if adapter is OpenAISpeechAdapter))
     parameter = Annotations.SpeechInstructions(
         description="Delivery style.",
@@ -371,13 +373,51 @@ def test_speech_delivery_instructions(monkeypatch):
     assert adapter.inputs(input="Hello", voice="S0", instructions="Speak calmly.") == {
         "text": "Hello", "voice": "S0", "delivery": "Speak calmly."
     }
-    predictions = SimpleNamespace(create=Mock(return_value=object()))
+    prediction = Prediction(
+        id="pred_test", tag="@test/speech", created="2026-12-11T00:00:00Z",
+        results=[zeros(24, dtype=float32)], latency=250.0
+    )
+    predictions = SimpleNamespace(create=Mock(return_value=prediction))
     predictors = SimpleNamespace(retrieve=Mock(return_value=SimpleNamespace(signature=signature)))
-    response = object()
-    monkeypatch.setattr(OpenAISpeechAdapter, "adapt", lambda *args, **kwargs: response)
     service = SpeechService(predictors, predictions)
-    assert service.create(model="@test/speech", input="Hello", voice="S0", instructions="Speak calmly.") is response
+    response = service.create(
+        model="@test/speech", input="Hello", voice="S0",
+        instructions="Speak calmly.", response_format="pcm"
+    )
+    assert isinstance(response, SpeechCreateResponse)
+    assert set(type(response).model_fields) == {"content", "response"}
+    assert response.content == prediction.results[0].tobytes()
+    assert response.response.content == response.content
+    assert response.response.status_code == 200
+    assert dict(response.response.headers) == {
+        "Content-Type": "audio/pcm;rate=24000;channels=1;encoding=float;bits=32",
+        "Content-Length": "96"
+    }
     assert predictions.create.call_args.kwargs["inputs"]["delivery"] == "Speak calmly."
+
+@mark.parametrize("shape", [(24,), (24, 2)])
+@mark.parametrize("response_format", ["pcm", "wav"])
+@mark.parametrize("latency", [None, 250.0])
+def test_speech_adapter_returns_audio_and_facts_without_http(shape, response_format, latency):
+    signature = Signature.model_validate(next(payload for adapter, payload in CASES if adapter is OpenAISpeechAdapter))
+    adapter = OpenAISpeechAdapter.from_signature(signature)
+    # A noncontiguous view exercises dense encoding without changing frame counts.
+    audio = zeros((48, *shape[1:]), dtype=float32)[::2]
+    prediction = Prediction(
+        id="pred_test", tag="@test/speech", created="2026-12-11T00:00:00Z",
+        results=[audio], latency=latency
+    )
+    response = adapter.adapt(prediction, OpenAISpeechOptions(response_format=response_format))
+    assert response.duration == 24 / 24000
+    assert response.latency == latency
+    assert set(type(response).model_fields) == {"content", "mime", "duration", "latency"}
+    if response_format == "pcm":
+        channels = shape[1] if len(shape) == 2 else 1
+        assert response.mime == f"audio/pcm;rate=24000;channels={channels};encoding=float;bits=32"
+        assert response.content == audio.tobytes()
+    else:
+        assert response.mime == "audio/wav;rate=24000"
+        assert response.content.startswith(b"RIFF")
 
 @mark.parametrize("instructions", [None, "", "   "])
 def test_speech_without_delivery_support_accepts_no_instructions(instructions):

@@ -4,13 +4,18 @@
 #
 
 from __future__ import annotations
-from pydantic import JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue
+from requests import Response
 from ...services import PredictorService, PredictionService
 from ...types import Acceleration, Device
 from ..adapters.speech import (
-    OpenAISpeechAdapter, OpenAISpeechOptions, SpeechCreateResponse,
+    OpenAISpeechAdapter, OpenAISpeechOptions,
     SpeechResponseFormat, SpeechStreamFormat
 )
+
+class SpeechCreateResponse(BaseModel, **ConfigDict(arbitrary_types_allowed=True)):
+    content: bytes
+    response: Response
 
 class SpeechService:
     """
@@ -85,6 +90,15 @@ class SpeechService:
             response_format=response_format,
             stream_format=stream_format
         )
-        response = adapter.adapt(prediction, options)
+        adapted = adapter.adapt(prediction, options)
+        # Construct the OpenAI-compatible binary response at the client boundary.
+        response = Response()
+        response.status_code = 200
+        response.headers["Content-Type"] = adapted.mime
+        response.headers["Content-Length"] = str(len(adapted.content))
+        response._content = adapted.content
         # Return
-        return response
+        return SpeechCreateResponse(
+            content=adapted.content,
+            response=response
+        )
