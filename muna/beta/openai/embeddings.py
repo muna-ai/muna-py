@@ -3,6 +3,7 @@
 #   Copyright © 2026 NatML Inc. All Rights Reserved.
 #
 
+from pydantic import JsonValue
 from typing import Literal
 
 from ...services import PredictorService, PredictionService
@@ -34,7 +35,8 @@ class EmbeddingService:
         dimensions: int | None=None,
         encoding_format: Literal["float", "base64"] | None=None,
         acceleration: Acceleration="local_auto",
-        devices: list[Device | str] | None=None
+        devices: list[Device | str] | None=None,
+        extra_body: dict[str, JsonValue] | None = None
     ) -> EmbeddingCreateResponse:
         """
         Create embeddings from texts and base64 image data URLs.
@@ -46,6 +48,7 @@ class EmbeddingService:
             encoding_format (str): The format to return the embeddings in.
             acceleration (Acceleration): Prediction acceleration.
             devices (list): Local compute devices.
+            extra_body (dict): Additional predictor parameters, validated against the model signature.
         """
         # Ensure adapter
         if model not in self.__cache:
@@ -60,7 +63,8 @@ class EmbeddingService:
         adapter = self.__cache[model]
         inputs = adapter.inputs(
             input=input,
-            dimensions=dimensions
+            dimensions=dimensions,
+            extra=extra_body
         )
         prediction = self.__predictions.create(
             tag=model,

@@ -6,12 +6,13 @@
 from __future__ import annotations
 from collections.abc import Mapping
 from functools import cached_property
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 from typing import Annotated, Any, Literal
 
 from ...types import Dtype, Parameter, Prediction, Signature, Value
 from ._adapter import Adapter
-from ._utils import decode, get_parameter, result, validate_inputs
+from ._extra import extra_parameters
+from ._utils import decode, get_parameter, result
 
 Content = str | dict[str, Any] | list[Any]
 
@@ -154,7 +155,15 @@ class TypeSafeSystemOneAdapter(Adapter[Prediction, TypeSafeSystemOneOptions, Sys
         )
         if questions is None:
             return None
-        if not validate_inputs(signature, [state, questions]):
+        additional = extra_parameters(
+            signature,
+            {
+                "typesafe.systemone.state": state,
+                "typesafe.systemone.questions": questions
+            },
+            reserved={ "state", "questions" }
+        )
+        if additional is None:
             return None
         # Typed response
         _, response = get_parameter(
@@ -167,26 +176,29 @@ class TypeSafeSystemOneAdapter(Adapter[Prediction, TypeSafeSystemOneOptions, Sys
         return cls(
             state=state,
             questions=questions,
-            output=signature.outputs.index(response)
+            output=signature.outputs.index(response),
+            additional_parameters=additional,
         )
 
     def inputs(
         self,
         *,
         state: Content,
-        questions: Mapping[str, Question | dict]
+        questions: Mapping[str, Question | dict],
+        extra: dict[str, JsonValue] | None = None
     ) -> dict[str, Value]:
         if not isinstance(state, (str, dict, list)):
             raise ValueError("`state` must be a string, object, or array.")
         if not questions:
             raise ValueError("`questions` must contain at least one question.")
-        return {
+        inputs = {
             self.state.name: state if isinstance(state, list) else [state],
             self.questions.name: {
                 id: _QUESTION.validate_python(question).model_dump(exclude_none=True)
                 for id, question in questions.items()
             }
         }
+        return self._bind_extra_inputs(inputs, extra)
 
     def adapt(
         self,

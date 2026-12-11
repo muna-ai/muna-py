@@ -4,6 +4,7 @@
 #
 
 from __future__ import annotations
+from pydantic import JsonValue
 from ...services import PredictorService, PredictionService
 from ...types import Acceleration, Device
 from ..adapters.speech import (
@@ -36,7 +37,8 @@ class SpeechService:
         instructions: str | None=None,
         stream_format: SpeechStreamFormat="audio",
         acceleration: Acceleration="local_auto",
-        devices: list[Device | str] | None=None
+        devices: list[Device | str] | None=None,
+        extra_body: dict[str, JsonValue] | None = None
     ) -> SpeechCreateResponse:
         """
         Generate audio from the input text.
@@ -51,6 +53,7 @@ class SpeechService:
             stream_format ("audio" | "sse"):  The format to stream the audio in.
             acceleration (Acceleration): Prediction acceleration.
             devices (list): Local compute devices.
+            extra_body (dict): Additional predictor parameters, validated against the model signature.
         """
         # Ensure adapter
         if model not in self.__cache:
@@ -67,7 +70,8 @@ class SpeechService:
             input=input,
             voice=voice,
             speed=speed,
-            instructions=instructions
+            instructions=instructions,
+            extra=extra_body
         )
         prediction = self.__predictions.create(
             tag=model,

@@ -6,6 +6,7 @@
 from __future__ import annotations
 from collections.abc import Iterator
 from json import loads
+from pydantic import JsonValue
 from typing import overload, Literal
 
 from ...services import PredictorService, PredictionService
@@ -49,7 +50,8 @@ class MessageService:
         top_p: float | None=None,
         tools: list[ToolParam] | None=None,
         acceleration: Acceleration="local_auto",
-        devices: list[Device | str] | None=None
+        devices: list[Device | str] | None=None,
+        extra_body: dict[str, JsonValue] | None = None
     ) -> Message: ...
 
     @overload
@@ -67,7 +69,8 @@ class MessageService:
         top_p: float | None=None,
         tools: list[ToolParam] | None=None,
         acceleration: Acceleration="local_auto",
-        devices: list[Device | str] | None=None
+        devices: list[Device | str] | None=None,
+        extra_body: dict[str, JsonValue] | None = None
     ) -> Iterator[RawMessageStreamEvent]: ...
 
     def create(
@@ -84,7 +87,8 @@ class MessageService:
         top_p: float | None=None,
         tools: list[ToolParam] | None=None,
         acceleration: Acceleration="local_auto",
-        devices: list[Device | str] | None=None
+        devices: list[Device | str] | None=None,
+        extra_body: dict[str, JsonValue] | None = None
     ) -> Message | Iterator[RawMessageStreamEvent]:
         """
         Create a message.
@@ -102,6 +106,7 @@ class MessageService:
             tools (list): Tools the model may call.
             acceleration (Acceleration): Prediction acceleration.
             devices (list): Local compute devices.
+            extra_body (dict): Additional predictor parameters, validated against the model signature.
 
         Returns:
             Message | Iterator[RawMessageStreamEvent]: Message or raw message stream events if streaming.
@@ -125,7 +130,8 @@ class MessageService:
             temperature=temperature,
             top_k=top_k,
             top_p=top_p,
-            tools=tools
+            tools=tools,
+            extra=extra_body
         )
         predictions = self.__predictions.stream(
             tag=model,
@@ -151,7 +157,8 @@ class MessageService:
         top_p: float | None=None,
         tools: list[ToolParam] | None=None,
         acceleration: Acceleration="local_auto",
-        devices: list[Device | str] | None=None
+        devices: list[Device | str] | None=None,
+        extra_body: dict[str, JsonValue] | None = None
     ) -> MessageStream:
         """
         Create a streaming message.
@@ -168,6 +175,7 @@ class MessageService:
             tools (list): Tools the model may call.
             acceleration (Acceleration): Prediction acceleration.
             devices (list): Local compute devices.
+            extra_body (dict): Additional predictor parameters, validated against the model signature.
 
         Returns:
             MessageStream: Message stream context manager.
@@ -184,7 +192,8 @@ class MessageService:
             top_p=top_p,
             tools=tools,
             acceleration=acceleration,
-            devices=devices
+            devices=devices,
+            extra_body=extra_body
         )
         return MessageStream(events)
 

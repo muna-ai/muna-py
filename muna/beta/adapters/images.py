@@ -7,14 +7,15 @@ from __future__ import annotations
 from base64 import b64encode
 from io import BytesIO
 from PIL import Image
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from typing import Literal
 
 from ...types import Dtype, Parameter, Prediction, RemoteValue, Signature, Value
 from ._adapter import Adapter
+from ._extra import extra_parameters
 from ._utils import (
     created, decode, get_parameter, inline_base64,
-    result, validate_inputs, INTEGERS
+    result, INTEGERS
 )
 
 class ImageData(BaseModel, **ConfigDict(arbitrary_types_allowed=True)):
@@ -96,7 +97,17 @@ class OpenAIImageGenerationAdapter(Adapter[Prediction, OpenAIImageOptions, Image
         if count is not None and not count.optional:
             return None
         # Validate inputs
-        if not validate_inputs(signature, [prompt, width, height, count]):
+        additional = extra_parameters(
+            signature,
+            {
+                "openai.images.prompt": prompt,
+                "openai.images.width": width,
+                "openai.images.height": height,
+                "openai.images.count": count
+            },
+            reserved={ "prompt", "n", "width", "height" }
+        )
+        if additional is None:
             return None
         # Image output
         outputs = [
@@ -113,7 +124,8 @@ class OpenAIImageGenerationAdapter(Adapter[Prediction, OpenAIImageOptions, Image
             output=output,
             count=count,
             width=width,
-            height=height
+            height=height,
+            additional_parameters=additional,
         )
 
     def inputs(
@@ -122,7 +134,8 @@ class OpenAIImageGenerationAdapter(Adapter[Prediction, OpenAIImageOptions, Image
         prompt: str,
         n: int | None = None,
         width: int | None = None,
-        height: int | None = None
+        height: int | None = None,
+        extra: dict[str, JsonValue] | None = None
     ) -> dict[str, Value]:
         """
         Create prediction inputs from an image generation request.
@@ -134,7 +147,7 @@ class OpenAIImageGenerationAdapter(Adapter[Prediction, OpenAIImageOptions, Image
             inputs[self.width.name] = width
         if self.height is not None and height is not None:
             inputs[self.height.name] = height
-        return inputs
+        return self._bind_extra_inputs(inputs, extra)
 
     def adapt(
         self,

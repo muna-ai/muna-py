@@ -9,13 +9,14 @@ from binascii import Error as Base64Error
 from io import BytesIO
 from PIL import Image
 from numpy import ndarray
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 from typing import Literal
 
 from ...types import Dtype, Parameter, Prediction, Signature, Value
 from .completions import ChatCompletionContentPartImage, ChatCompletionContentPartText
 from ._adapter import Adapter
-from ._utils import decode, get_parameter, result, validate_inputs, INTEGERS
+from ._extra import extra_parameters
+from ._utils import decode, get_parameter, result, INTEGERS
 
 EmbeddingInput = str | ChatCompletionContentPartText | ChatCompletionContentPartImage
 
@@ -83,7 +84,16 @@ class OpenAIEmbeddingsAdapter(Adapter[Prediction, OpenAIEmbeddingsOptions, Embed
         if sum(p.dtype in INTEGERS and p.denotation == "openai.embeddings.dims" for p in signature.inputs) > 1:
             return None
         # Validate inputs
-        if not validate_inputs(signature, [input, images, dimensions]):
+        additional = extra_parameters(
+            signature,
+            {
+                "openai.embeddings.texts": input,
+                "openai.embeddings.images": images,
+                "openai.embeddings.dims": dimensions
+            },
+            reserved={ "input", "dimensions" }
+        )
+        if additional is None:
             return None
         # Embedding matrix
         output, _ = get_parameter(
@@ -98,19 +108,22 @@ class OpenAIEmbeddingsAdapter(Adapter[Prediction, OpenAIEmbeddingsOptions, Embed
             [param for param in signature.outputs if (param.value_schema or {}).get("title") == "Usage"],
             dtype=Dtype.dict
         )
+        # Return
         return cls(
             input=input,
             images=images,
             output=output,
             dimensions=dimensions,
-            usage=signature.outputs.index(usage) if usage is not None else None
+            usage=signature.outputs.index(usage) if usage is not None else None,
+            additional_parameters=additional,
         )
 
     def inputs(
         self,
         *,
         input: EmbeddingInput | list[EmbeddingInput | dict],
-        dimensions: int | None = None
+        dimensions: int | None = None,
+        extra: dict[str, JsonValue] | None = None
     ) -> dict[str, Value]:
         """
         Create prediction inputs from an embeddings request.
@@ -152,7 +165,7 @@ class OpenAIEmbeddingsAdapter(Adapter[Prediction, OpenAIEmbeddingsOptions, Embed
             inputs[self.images.name] = images
         if self.dimensions is not None and dimensions is not None:
             inputs[self.dimensions.name] = dimensions
-        return inputs
+        return self._bind_extra_inputs(inputs, extra)
 
     def adapt(
         self,

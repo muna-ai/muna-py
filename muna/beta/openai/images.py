@@ -4,6 +4,7 @@
 #
 
 from __future__ import annotations
+from pydantic import JsonValue
 from typing import Literal
 
 from ...services import PredictorService, PredictionService
@@ -53,7 +54,8 @@ class ImageService:
         output_compression: int | None = None,
         size: ImageSize | None = None,
         acceleration: Acceleration = "local_auto",
-        devices: list[Device | str] | None = None
+        devices: list[Device | str] | None = None,
+        extra_body: dict[str, JsonValue] | None = None
     ) -> ImageResponse:
         """
         Generate an image given a prompt.
@@ -68,6 +70,7 @@ class ImageService:
             size (str): The size of the generated images.
             acceleration (Acceleration): Prediction acceleration.
             devices (list): Local compute devices.
+            extra_body (dict): Additional predictor parameters, validated against the model signature.
 
         Returns:
             ImageRepsonse: Generated image.
@@ -88,7 +91,8 @@ class ImageService:
             prompt=prompt,
             n=n,
             width=width,
-            height=height
+            height=height,
+            extra=extra_body
         )
         prediction = self.__predictions.create(
             tag=model,
@@ -101,13 +105,6 @@ class ImageService:
         options = OpenAIImageOptions(
             format=output_format or "png",
             compression=output_compression or 90
-        )
-        prediction = self.__predictions.create(
-            tag=model,
-            inputs=inputs,
-            acceleration=acceleration,
-            devices=devices,
-            passthrough=True
         )
         response = adapter.adapt(prediction, options)
         # Return
@@ -125,7 +122,8 @@ class ImageService:
         output_compression: int | None = None,
         size: ImageSize | None = None,
         acceleration: Acceleration = "local_auto",
-        devices: list[Device | str] | None = None
+        devices: list[Device | str] | None = None,
+        extra_body: dict[str, JsonValue] | None = None
     ) -> ImageResponse:
         """
         Edit an image with a given prompt.
@@ -140,6 +138,7 @@ class ImageService:
             size (str): The size of the generated images.
             acceleration (Acceleration): Prediction acceleration.
             devices (list): Local compute devices.
+            extra_body (dict): Additional predictor parameters, validated against the model signature.
 
         Returns:
             ImageResponse: Editing result.
@@ -169,7 +168,8 @@ class ImageService:
             prompt=prompt,
             n=n,
             width=width,
-            height=height
+            height=height,
+            extra=extra_body
         )
         # Select and validate the encoding before executing the predictor.
         match adapter.kind:

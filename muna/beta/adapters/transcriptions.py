@@ -5,14 +5,15 @@
 
 from __future__ import annotations
 from numpy import array, ascontiguousarray, float32, isfinite as samples_are_finite, ndarray
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from typing import BinaryIO, Literal
 
 from ...c import Value as NativeValue
 from ...types import Dtype, Parameter, Prediction, RemoteValue, Signature, Value
 from ..types import Audio
 from ._adapter import Adapter
-from ._utils import decode, get_parameter, result, validate_inputs, FLOATS
+from ._extra import extra_parameters
+from ._utils import decode, get_parameter, result, FLOATS
 
 class Transcription(BaseModel):
     class TokenUsage(BaseModel):
@@ -82,7 +83,17 @@ class OpenAITranscriptionsAdapter(Adapter[Prediction, OpenAITranscriptionsOption
             dtype=FLOATS,
             denotation="openai.chat.completions.temperature"
         )
-        if not validate_inputs(signature, [audio, language, prompt, temperature]):
+        additional = extra_parameters(
+            signature,
+            {
+                "audio": audio,
+                "openai.audio.transcriptions.language": language,
+                "openai.audio.transcriptions.prompt": prompt,
+                "openai.chat.completions.temperature": temperature
+            },
+            reserved={ "file", "language", "prompt", "temperature" }
+        )
+        if additional is None:
             return None
         # Text output
         output, text = get_parameter(signature.outputs, dtype={Dtype.string, Dtype.list})
@@ -99,7 +110,8 @@ class OpenAITranscriptionsAdapter(Adapter[Prediction, OpenAITranscriptionsOption
             language=language,
             prompt=prompt,
             temperature=temperature,
-            usage=signature.outputs.index(usage) if usage is not None else None
+            usage=signature.outputs.index(usage) if usage is not None else None,
+            additional_parameters=additional,
         )
 
     def inputs(
@@ -108,7 +120,8 @@ class OpenAITranscriptionsAdapter(Adapter[Prediction, OpenAITranscriptionsOption
         file: BinaryIO | Audio,
         language: str | None = None,
         prompt: str | None = None,
-        temperature: float = 0.
+        temperature: float = 0.,
+        extra: dict[str, JsonValue] | None = None
     ) -> dict[str, Value]:
         samples = _read_audio_samples(file, sample_rate=self.audio.sample_rate)
         inputs = { self.audio.name: [samples] if self.audio.dtype == Dtype.array_list else samples }
@@ -118,7 +131,7 @@ class OpenAITranscriptionsAdapter(Adapter[Prediction, OpenAITranscriptionsOption
             inputs[self.prompt.name] = prompt
         if self.temperature is not None:
             inputs[self.temperature.name] = array(temperature, dtype=self.temperature.dtype)
-        return inputs
+        return self._bind_extra_inputs(inputs, extra)
 
     def duration(self, inputs: dict[str, Value]) -> float:
         """

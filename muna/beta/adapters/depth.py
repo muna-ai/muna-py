@@ -7,16 +7,17 @@ from __future__ import annotations
 from base64 import b64encode
 from io import BytesIO
 from numpy import dtype, ndarray, save, savez_compressed
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from typing import Literal
 
 from ...types import Dtype, Parameter, Prediction, RemoteValue, Signature, Value
 from .edits import ImageInput, image_list
 from .images import ImageData, ImageResponse
 from ._adapter import Adapter
+from ._extra import extra_parameters
 from ._utils import (
     created, decode, get_parameter, inline_base64,
-    result, validate_inputs, INTEGERS
+    result, INTEGERS
 )
 
 class OpenAIDepthOptions(BaseModel, **ConfigDict(extra="forbid", frozen=True, strict=True)):
@@ -84,7 +85,18 @@ class OpenAIDepthAdapter(Adapter[Prediction, OpenAIDepthOptions, ImageResponse])
         if count is not None and not count.optional:
             return None
         # Validate inputs
-        if not validate_inputs(signature, [prompt, images, width, height, count]):
+        additional = extra_parameters(
+            signature,
+            {
+                "openai.images.prompt": prompt,
+                "openai.chat.completions.images": images,
+                "openai.images.width": width,
+                "openai.images.height": height,
+                "openai.images.count": count
+            },
+            reserved={ "images", "prompt", "n", "width", "height" }
+        )
+        if additional is None:
             return None
         # Depth output
         output, _ = get_parameter(
@@ -101,7 +113,8 @@ class OpenAIDepthAdapter(Adapter[Prediction, OpenAIDepthOptions, ImageResponse])
             output=output,
             count=count,
             width=width,
-            height=height
+            height=height,
+            additional_parameters=additional,
         )
 
     def inputs(
@@ -111,7 +124,8 @@ class OpenAIDepthAdapter(Adapter[Prediction, OpenAIDepthOptions, ImageResponse])
         prompt: str | None = None,
         n: int | None = None,
         width: int | None = None,
-        height: int | None = None
+        height: int | None = None,
+        extra: dict[str, JsonValue] | None = None
     ) -> dict[str, Value]:
         """
         Create prediction inputs from a depth estimation request.
@@ -125,7 +139,7 @@ class OpenAIDepthAdapter(Adapter[Prediction, OpenAIDepthOptions, ImageResponse])
             inputs[self.width.name] = width
         if self.height is not None and height is not None:
             inputs[self.height.name] = height
-        return inputs
+        return self._bind_extra_inputs(inputs, extra)
 
     def adapt(
         self,

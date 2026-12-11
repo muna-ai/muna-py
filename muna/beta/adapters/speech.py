@@ -5,14 +5,15 @@
 
 from __future__ import annotations
 from numpy import ascontiguousarray, ndarray
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from requests import Response
 from typing import Literal
 
 from ...c import Value as NativeValue
 from ...types import Dtype, Parameter, Prediction, Signature, Value
 from ._adapter import Adapter
-from ._utils import decode, get_parameter, result, validate_inputs, FLOATS
+from ._extra import extra_parameters
+from ._utils import decode, get_parameter, result, FLOATS
 
 SpeechResponseFormat = Literal["mp3", "opus", "aac", "flac", "wav", "pcm"]
 SpeechStreamFormat = Literal["audio", "sse"]
@@ -80,7 +81,17 @@ class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechCreateR
             count = sum(param.denotation == denotation for param in signature.inputs)
             if count > 1 or (count and parameter is None):
                 return None
-        if not validate_inputs(signature, [input, voice, speed, instructions]):
+        additional = extra_parameters(
+            signature,
+            {
+                "openai.audio.speech.input": input,
+                "openai.audio.speech.voice": voice,
+                "openai.audio.speech.speed": speed,
+                "openai.audio.speech.instructions": instructions
+            },
+            reserved={ "input", "voice", "speed", "instructions" }
+        )
+        if additional is None:
             return None
         # Audio output
         output, audio = get_parameter(
@@ -99,7 +110,8 @@ class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechCreateR
             speed=speed,
             instructions=instructions,
             output=output,
-            sample_rate=audio.sample_rate
+            sample_rate=audio.sample_rate,
+            additional_parameters=additional,
         )
 
     def inputs(
@@ -108,7 +120,8 @@ class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechCreateR
         input: str,
         voice: str | None = None,
         speed: float = 1.,
-        instructions: str | None = None
+        instructions: str | None = None,
+        extra: dict[str, JsonValue] | None = None
     ) -> dict[str, Value]:
         inputs = { self.input.name: input }
         if self.instructions is not None:
@@ -125,7 +138,7 @@ class OpenAISpeechAdapter(Adapter[Prediction, OpenAISpeechOptions, SpeechCreateR
                 raise ValueError("This speech predictor requires a voice")
         if self.speed is not None:
             inputs[self.speed.name] = speed
-        return inputs
+        return self._bind_extra_inputs(inputs, extra)
 
     def adapt(
         self,

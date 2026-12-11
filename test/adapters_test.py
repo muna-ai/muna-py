@@ -4,6 +4,8 @@
 #
 
 from importlib import import_module
+from numpy import float32, int32, zeros
+from PIL import Image
 from pytest import mark, raises
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -11,10 +13,11 @@ from unittest.mock import Mock
 from muna.beta import Annotations
 from muna.beta.adapters import (
     AnthropicMessagesAdapter, OpenAICompletionsAdapter, OpenAIDepthAdapter,
-    OpenAIEmbeddingsAdapter, OpenAIImageEditAdapter, OpenAIImageGenerationAdapter,
+    OpenAIEmbeddingsAdapter, OpenAIImageEditAdapter, OpenAIImageGenerationAdapter, OpenAIModel3DAdapter,
     OpenAISpeechAdapter, OpenAITranscriptionsAdapter, TypeSafeSystemOneAdapter,
 )
 from muna.beta.adapters._utils import get_parameter
+from muna.beta.types import Audio
 from muna.beta.openai.embeddings import EmbeddingService
 from muna.beta.openai.speech import SpeechService
 from muna.types import Parameter, Prediction, Signature
@@ -216,6 +219,30 @@ CASES = [
             ]
         },
     ),
+    (
+        OpenAIModel3DAdapter,
+        {
+            "inputs": [
+                {
+                    "name": "prompt",
+                    "dtype": "string",
+                    "denotation": "openai.images.prompt"
+                },
+                {
+                    "name": "images",
+                    "dtype": "image_list",
+                    "denotation": "openai.chat.completions.images"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "asset",
+                    "dtype": "binary",
+                    "denotation": "3d"
+                }
+            ]
+        },
+    ),
 ]
 
 @mark.parametrize(
@@ -240,7 +267,7 @@ def test_signature_matching_is_optional_and_strict(adapter_type, payload):
     assert adapter_type.from_signature(wrong_type) is None
 
     unsupported = signature.model_copy(deep=True)
-    unsupported.inputs.append(Parameter(name="unsupported", dtype="bool"))
+    unsupported.inputs.append(Parameter(name="unsupported", dtype="binary"))
     assert adapter_type.from_signature(unsupported) is None
 
     duplicate_name = signature.model_copy(deep=True)
@@ -374,3 +401,59 @@ def test_speech_delivery_annotations_reject_ambiguous_or_wrong_types(invalid):
     else:
         signature.inputs[-1].dtype = "bool"
     assert OpenAISpeechAdapter.from_signature(signature) is None
+
+
+@mark.parametrize(
+    "adapter_type,payload",
+    CASES,
+    ids=[adapter.__name__ for adapter, _ in CASES]
+)
+def test_extra_arguments_across_adapters(adapter_type, payload):
+    image = Image.new("RGB", (1, 1))
+    messages = [{"role": "user", "content": "Hello"}]
+    arguments = {
+        OpenAICompletionsAdapter: {"messages": messages},
+        AnthropicMessagesAdapter: {"messages": messages, "max_tokens": 8},
+        OpenAIEmbeddingsAdapter: {"input": "Hello"},
+        OpenAIImageGenerationAdapter: {"prompt": "Hello"},
+        OpenAIImageEditAdapter: {"images": [image], "prompt": "Hello"},
+        OpenAIDepthAdapter: {"images": [image], "prompt": "Hello"},
+        OpenAIModel3DAdapter: {"images": [image], "prompt": "Hello"},
+        OpenAISpeechAdapter: {"input": "Hello", "voice": "S0"},
+        OpenAITranscriptionsAdapter: {
+            "file": Audio(samples=zeros((16, 1), dtype=float32), sample_rate=16000, channel_count=1)
+        },
+        TypeSafeSystemOneAdapter: {
+            "state": "Hello", "questions": {"ready": {"type": "noul", "instructions": "Ready?"}}
+        }
+    }[adapter_type]
+    signature = Signature.model_validate(payload)
+    signature.inputs.extend([
+        Parameter(name="custom_budget", dtype="int32", min=1, max=2047),
+        Parameter(name="custom_flag", dtype="bool", optional=True)
+    ])
+    adapter = adapter_type.from_signature(signature)
+    assert adapter is not None
+    with raises(ValueError, match="Missing required predictor argument: custom_budget"):
+        adapter.inputs(**arguments)
+    inputs = adapter.inputs(**arguments, extra={"custom_budget": 512})
+    assert inputs["custom_budget"].dtype == int32
+    assert inputs["custom_budget"].shape == ()
+    assert inputs["custom_budget"].item() == 512
+    assert "custom_flag" not in inputs
+    assert adapter.inputs(**arguments, extra={"custom_budget": 512, "custom_flag": True})["custom_flag"] is True
+
+
+def test_ambiguous_optional_role_cannot_be_supplied_through_extra():
+    signature = Signature.model_validate(CASES[0][1])
+    signature.inputs.extend([
+        Parameter(name=name, dtype="float32", optional=True, denotation="openai.chat.completions.temperature")
+        for name in ("first", "second")
+    ])
+    for adapter_type in (OpenAICompletionsAdapter, AnthropicMessagesAdapter):
+        adapter = adapter_type.from_signature(signature)
+        arguments = {"messages": [{"role": "user", "content": "Hello"}]}
+        if adapter_type is AnthropicMessagesAdapter:
+            arguments["max_tokens"] = 8
+        with raises(ValueError, match="Unsupported predictor argument: first"):
+            adapter.inputs(**arguments, extra={"first": 0.5})

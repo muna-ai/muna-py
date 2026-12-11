@@ -1,5 +1,6 @@
 ## 0.1.45
-*INCOMPLETE*
++ Added `extra_body` to OpenAI and Anthropic beta prediction clients.
++ Fixed `muna.beta.openai.images.create` method executing the model twice.
 
 ## 0.1.44
 + Added `beta.Annotations.SpeechInstructions` annotation method to specify voice generation options in speech models.

@@ -9,13 +9,14 @@ from io import BytesIO
 from os import PathLike
 from pathlib import Path
 from PIL import Image
-from pydantic import Field
+from pydantic import Field, JsonValue
 from typing import BinaryIO, Literal
 
 from ...types import Dtype, Parameter, Prediction, RemoteValue, Signature, Value
 from .images import ImageResponse, OpenAIImageOptions, _image_response
 from ._adapter import Adapter
-from ._utils import get_parameter, validate_inputs, INTEGERS
+from ._extra import extra_parameters
+from ._utils import get_parameter, INTEGERS
 
 ImageInput = Image.Image | bytes | PathLike[str] | str | BinaryIO | RemoteValue
 
@@ -78,7 +79,18 @@ class OpenAIImageEditAdapter(Adapter[Prediction, OpenAIImageOptions, ImageRespon
         if count is not None and not count.optional:
             return None
         # Validate inputs
-        if not validate_inputs(signature, [prompt, images, width, height, count]):
+        additional = extra_parameters(
+            signature,
+            {
+                "openai.images.prompt": prompt,
+                "openai.chat.completions.images": images,
+                "openai.images.width": width,
+                "openai.images.height": height,
+                "openai.images.count": count
+            },
+            reserved={ "images", "prompt", "n", "width", "height" }
+        )
+        if additional is None:
             return None
         # Image output
         outputs = [
@@ -96,7 +108,8 @@ class OpenAIImageEditAdapter(Adapter[Prediction, OpenAIImageOptions, ImageRespon
             output=output,
             count=count,
             width=width,
-            height=height
+            height=height,
+            additional_parameters=additional,
         )
 
     def inputs(
@@ -106,7 +119,8 @@ class OpenAIImageEditAdapter(Adapter[Prediction, OpenAIImageOptions, ImageRespon
         prompt: str | None = None,
         n: int | None = None,
         width: int | None = None,
-        height: int | None = None
+        height: int | None = None,
+        extra: dict[str, JsonValue] | None = None
     ) -> dict[str, Value]:
         """
         Create prediction inputs from an image editing request.
@@ -120,7 +134,7 @@ class OpenAIImageEditAdapter(Adapter[Prediction, OpenAIImageOptions, ImageRespon
             inputs[self.width.name] = width
         if self.height is not None and height is not None:
             inputs[self.height.name] = height
-        return inputs
+        return self._bind_extra_inputs(inputs, extra)
 
     def adapt(
         self,

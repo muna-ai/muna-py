@@ -14,7 +14,8 @@ from typing_extensions import NotRequired, TypedDict
 from ...c import Value as NativeValue
 from ...types import Dtype, Parameter, Prediction, RemoteValue, Signature, Value
 from ._adapter import Adapter
-from ._utils import decode, get_parameter, result, validate_inputs, FLOATS, INTEGERS
+from ._extra import extra_parameters
+from ._utils import decode, get_parameter, result, FLOATS, INTEGERS
 
 ChatCompletionReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh"]
 
@@ -266,21 +267,31 @@ class OpenAICompletionsAdapter(Adapter[Iterable[Prediction], OpenAICompletionsOp
             denotation="openai.chat.completions.stop"
         )
         # Validate inputs
-        if not validate_inputs(signature, [
-            messages,
-            images,
-            audios,
-            temperature,
-            top_p,
-            seed,
-            max_completion_tokens,
-            frequency_penalty,
-            presence_penalty,
-            response_format,
-            reasoning_effort,
-            tools,
-            stop
-        ]):
+        additional = extra_parameters(
+            signature,
+            {
+                "openai.chat.completions.messages": messages,
+                "openai.chat.completions.images": images,
+                "openai.chat.completions.audios": audios,
+                "openai.chat.completions.temperature": temperature,
+                "openai.chat.completions.top_p": top_p,
+                "openai.chat.completions.seed": seed,
+                "openai.chat.completions.max_output_tokens": max_completion_tokens,
+                "openai.chat.completions.frequency_penalty": frequency_penalty,
+                "openai.chat.completions.presence_penalty": presence_penalty,
+                "openai.chat.completions.response_format": response_format,
+                "openai.chat.completions.reasoning_effort": reasoning_effort,
+                "openai.chat.completions.tools": tools,
+                "openai.chat.completions.stop": stop
+            },
+            reserved={
+                "messages", "temperature", "top_p", "seed",
+                "max_completion_tokens", "frequency_penalty",
+                "presence_penalty", "response_format",
+                "reasoning_effort", "tools", "stop"
+            }
+        )
+        if additional is None:
             return None
         # Check audios
         if audios is not None and audios.sample_rate is None:
@@ -308,7 +319,8 @@ class OpenAICompletionsAdapter(Adapter[Iterable[Prediction], OpenAICompletionsOp
             response_format=response_format,
             reasoning_effort=reasoning_effort,
             tools=tools,
-            stop=stop
+            stop=stop,
+            additional_parameters=additional,
         )
 
     def inputs(
@@ -324,7 +336,8 @@ class OpenAICompletionsAdapter(Adapter[Iterable[Prediction], OpenAICompletionsOp
         response_format: dict | None = None,
         reasoning_effort: str | None = None,
         tools: list | None = None,
-        stop: list[str] | None = None
+        stop: list[str] | None = None,
+        extra: dict[str, JsonValue] | None = None
     ) -> dict[str, Value]:
         """
         Create prediction inputs from a chat completions request.
@@ -357,7 +370,7 @@ class OpenAICompletionsAdapter(Adapter[Iterable[Prediction], OpenAICompletionsOp
             inputs[self.tools.name] = tools
         if self.stop is not None and stop is not None:
             inputs[self.stop.name] = stop
-        return inputs
+        return self._bind_extra_inputs(inputs, extra)
 
     def adapt(
         self,

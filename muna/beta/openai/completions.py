@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 from collections import defaultdict
+from pydantic import JsonValue
 from typing import overload, Iterator, Literal
 from typing_extensions import TypedDict
 
@@ -59,7 +60,8 @@ class ChatCompletionService:
         frequency_penalty: float | None=None,
         presence_penalty: float | None=None,
         acceleration: Acceleration="local_auto",
-        devices: list[Device | str] | None=None
+        devices: list[Device | str] | None=None,
+        extra_body: dict[str, JsonValue] | None = None
     ) -> ChatCompletion: ...
 
     @overload
@@ -80,7 +82,8 @@ class ChatCompletionService:
         frequency_penalty: float | None=None,
         presence_penalty: float | None=None,
         acceleration: Acceleration="local_auto",
-        devices: list[Device | str] | None=None
+        devices: list[Device | str] | None=None,
+        extra_body: dict[str, JsonValue] | None = None
     ) -> Iterator[ChatCompletionChunk]: ...
 
     def create(
@@ -100,7 +103,8 @@ class ChatCompletionService:
         frequency_penalty: float | None=None,
         presence_penalty: float | None=None,
         acceleration: Acceleration="local_auto",
-        devices: list[Device | str] | None=None
+        devices: list[Device | str] | None=None,
+        extra_body: dict[str, JsonValue] | None = None
     ) -> ChatCompletion | Iterator[ChatCompletionChunk]:
         """
         Create a chat completion.
@@ -121,6 +125,7 @@ class ChatCompletionService:
             presence_penalty (float): Token presence penalty.
             acceleration (Acceleration): Prediction acceleration.
             devices (list): Local compute devices.
+            extra_body (dict): Additional predictor parameters, validated against the model signature.
 
         Returns:
             ChatCompletion | Iterator[ChatCompletionChunk]: Chat completion or chat completion chunks if streaming.
@@ -146,7 +151,8 @@ class ChatCompletionService:
             top_p=top_p,
             seed=seed,
             frequency_penalty=frequency_penalty,
-            presence_penalty=presence_penalty
+            presence_penalty=presence_penalty,
+            extra=extra_body
         )
         predictions = self.__predictions.stream(
             tag=model,

@@ -6,7 +6,7 @@
 from datetime import datetime
 
 from ...services.prediction import _parse_remote_value
-from ...types import Dtype, Parameter, Prediction, RemoteValue, Signature
+from ...types import Dtype, Parameter, Prediction, RemoteValue
 from ..errors import prediction_error_to_exception
 
 def get_parameter(
@@ -30,16 +30,6 @@ def get_parameter(
     if len(matches) != 1:
         return None, None
     return matches[0]
-
-def validate_inputs(
-    signature: Signature,
-    parameters: list[Parameter | None]
-) -> bool:
-    names = [p.name for p in signature.inputs]
-    if len(names) != len(set(names)):
-        return False
-    supported = {p.name for p in parameters if p is not None}
-    return all(p.optional or p.name in supported for p in signature.inputs)
 
 def result(prediction: Prediction, index: int) -> object:
     if prediction.error:

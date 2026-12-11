@@ -6,14 +6,15 @@
 from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from json import dumps
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from typing import Annotated, Literal
 from typing_extensions import NotRequired, TypedDict
 
 from ...types import Dtype, Parameter, Prediction, RemoteValue, Signature, Value
 from .completions import ChatCompletionChunk, Message as OpenAIMessage
 from ._adapter import Adapter
-from ._utils import decode, get_parameter, result, validate_inputs, FLOATS, INTEGERS
+from ._extra import extra_parameters
+from ._utils import decode, get_parameter, result, FLOATS, INTEGERS
 
 StopReason = Literal[
     "end_turn",
@@ -278,16 +279,24 @@ class AnthropicMessagesAdapter(Adapter[Iterable[Prediction], AnthropicMessagesOp
             denotation="openai.chat.completions.images"
         )
         # Validate inputs
-        if not validate_inputs(signature, [
-            messages,
-            max_tokens,
-            stop_sequences,
-            temperature,
-            top_k,
-            top_p,
-            tools,
-            images
-        ]):
+        additional = extra_parameters(
+            signature,
+            {
+                "openai.chat.completions.messages": messages,
+                "openai.chat.completions.max_output_tokens": max_tokens,
+                "openai.chat.completions.stop": stop_sequences,
+                "openai.chat.completions.temperature": temperature,
+                "anthropic.messages.top_k": top_k,
+                "openai.chat.completions.top_p": top_p,
+                "openai.chat.completions.tools": tools,
+                "openai.chat.completions.images": images
+            },
+            reserved={
+                "max_tokens", "messages", "system", "stop_sequences",
+                "temperature", "top_k", "top_p", "tools"
+            }
+        )
+        if additional is None:
             return None
         # Completion chunk output
         output, completion = get_parameter(signature.outputs, dtype=Dtype.dict)
@@ -303,7 +312,8 @@ class AnthropicMessagesAdapter(Adapter[Iterable[Prediction], AnthropicMessagesOp
             top_k=top_k,
             top_p=top_p,
             tools=tools,
-            images=images
+            images=images,
+            additional_parameters=additional,
         )
 
     def inputs(
@@ -316,7 +326,8 @@ class AnthropicMessagesAdapter(Adapter[Iterable[Prediction], AnthropicMessagesOp
         temperature: float | None = None,
         top_k: int | None = None,
         top_p: float | None = None,
-        tools: list[ToolParam] | None = None
+        tools: list[ToolParam] | None = None,
+        extra: dict[str, JsonValue] | None = None
     ) -> dict[str, Value]:
         """
         Create prediction inputs from a messages request.
@@ -346,7 +357,7 @@ class AnthropicMessagesAdapter(Adapter[Iterable[Prediction], AnthropicMessagesOp
                 }
                 for tool in tools
             ]
-        return inputs
+        return self._bind_extra_inputs(inputs, extra)
 
     def adapt(
         self,

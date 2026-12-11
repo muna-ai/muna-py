@@ -5,16 +5,17 @@
 
 from __future__ import annotations
 from base64 import b64decode, b64encode
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from typing import Literal
 
 from ...types import Dtype, Parameter, Prediction, RemoteValue, Signature, Value
 from .edits import ImageInput, image_list
 from .images import ImageData, ImageResponse
 from ._adapter import Adapter
+from ._extra import extra_parameters
 from ._utils import (
     created, decode, get_parameter, inline_base64,
-    result, validate_inputs, INTEGERS
+    result, INTEGERS
 )
 
 class OpenAIModel3DOptions(BaseModel, **ConfigDict(extra="forbid", frozen=True, strict=True)):
@@ -82,7 +83,18 @@ class OpenAIModel3DAdapter(Adapter[Prediction, OpenAIModel3DOptions, ImageRespon
         if count is not None and not count.optional:
             return None
         # Validate inputs
-        if not validate_inputs(signature, [prompt, images, width, height, count]):
+        additional = extra_parameters(
+            signature,
+            {
+                "openai.images.prompt": prompt,
+                "openai.chat.completions.images": images,
+                "openai.images.width": width,
+                "openai.images.height": height,
+                "openai.images.count": count
+            },
+            reserved={ "images", "prompt", "n", "width", "height" }
+        )
+        if additional is None:
             return None
         # 3D asset output
         output, _ = get_parameter(
@@ -99,7 +111,8 @@ class OpenAIModel3DAdapter(Adapter[Prediction, OpenAIModel3DOptions, ImageRespon
             output=output,
             count=count,
             width=width,
-            height=height
+            height=height,
+            additional_parameters=additional,
         )
 
     def inputs(
@@ -109,7 +122,8 @@ class OpenAIModel3DAdapter(Adapter[Prediction, OpenAIModel3DOptions, ImageRespon
         prompt: str | None = None,
         n: int | None = None,
         width: int | None = None,
-        height: int | None = None
+        height: int | None = None,
+        extra: dict[str, JsonValue] | None = None
     ) -> dict[str, Value]:
         """
         Create prediction inputs from a 3D generation request.
@@ -123,7 +137,7 @@ class OpenAIModel3DAdapter(Adapter[Prediction, OpenAIModel3DOptions, ImageRespon
             inputs[self.width.name] = width
         if self.height is not None and height is not None:
             inputs[self.height.name] = height
-        return inputs
+        return self._bind_extra_inputs(inputs, extra)
 
     def adapt(
         self,

@@ -3,6 +3,7 @@
 #   Copyright © 2026 NatML Inc. All Rights Reserved.
 #
 
+from pydantic import JsonValue
 from typing import BinaryIO
 
 from ...services import PredictorService, PredictionService
@@ -37,7 +38,8 @@ class TranscriptionService:
         stream: bool=False,
         temperature: float=0.,
         acceleration: Acceleration="local_auto",
-        devices: list[Device | str] | None=None
+        devices: list[Device | str] | None=None,
+        extra_body: dict[str, JsonValue] | None = None
     ) -> Transcription:
         """
         Transcribe audio into the input language.
@@ -51,6 +53,7 @@ class TranscriptionService:
             temperature (float): The sampling temperature, between 0 and 1.
             acceleration (Acceleration): Prediction acceleration.
             devices (list): Local compute devices.
+            extra_body (dict): Additional predictor parameters, validated against the model signature.
 
         Returns:
             Transcription: Result transcription.
@@ -73,7 +76,8 @@ class TranscriptionService:
             file=file,
             language=language,
             prompt=prompt,
-            temperature=temperature
+            temperature=temperature,
+            extra=extra_body
         )
         prediction = self.__predictions.create(
             tag=model,
