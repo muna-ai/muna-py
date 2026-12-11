@@ -1,3 +1,6 @@
+## 0.1.46
+*INCOMPLETE*
+
 ## 0.1.45
 + Added `extra_body` to OpenAI and Anthropic beta prediction clients.
 + Fixed `muna.beta.openai.images.create` method executing the model twice.
