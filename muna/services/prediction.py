@@ -149,7 +149,10 @@ class PredictionService:
         devices: list[Device | str] | None=None
     ) -> Prediction:
         if not inputs:
-            return self.cache.retrieve(tag)
+            prediction = self.cache.retrieve(tag)
+            if not prediction.error:
+                self.__preload_local_prediction(prediction)
+            return prediction
         inputs = _deserialize_inputs(inputs)
         predictor = self.__get_predictor(
             tag,
@@ -161,6 +164,15 @@ class PredictionService:
             predictor.create_prediction(input_map) as prediction
         ):
             return _parse_local_prediction(prediction, tag=tag)
+
+    def __preload_local_prediction(self, prediction: Prediction) -> None:
+        for entry in _parse_preload_claim(prediction.configuration):
+            if not entry.acceleration.startswith("local_"):
+                continue
+            preload = self.cache.retrieve(entry.tag)
+            if preload.error:
+                raise RuntimeError(f"Failed to download preload {entry.tag}: {preload.error}")
+            self.__preload_local_prediction(preload)
 
     def __stream_local_prediction(
         self,

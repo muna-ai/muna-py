@@ -1,5 +1,7 @@
 ## 0.1.46
-*INCOMPLETE*
++ Added `display_name` argument in `@compile` decorator to specify a marketing name for a given model or function.
++ Added `Predictor.display_name` field to retrieve the marketing name of a given model or function.
++ Added `Parameter.content_type` field to specify the content type of a given parameter.
 
 ## 0.1.45
 + Added `extra_body` to OpenAI and Anthropic beta prediction clients.
