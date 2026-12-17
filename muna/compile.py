@@ -13,7 +13,6 @@ from typing import Callable, ParamSpec, TypeVar, cast
 from .beta import CompileDialect, CompileMetadata, CompileTarget
 from .sandbox import Sandbox
 from .types import PredictorAccess
-from .types.predictor import PredictorDistribution
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -26,6 +25,7 @@ class PredictorSpec(
     Descriptor of a predictor to be compiled.
     """
     tag: str | None = Field(description="Predictor tag.")
+    display_name: str | None = Field(description="Predictor display name.")
     description: str | None = Field(
         description="Predictor description. MUST be less than 100 characters long.",
         min_length=4,
@@ -48,14 +48,11 @@ class PredictorSpec(
         default=None,
         description="Predictor access."
     )
-    distribution: PredictorDistribution | None = Field(
-        default=None,
-        description="Predictor distribution."
-    )
 
 def compile(
     *,
     tag: str | None = None,
+    display_name: str | None = None,
     description: str | None = None,
     sandbox: Sandbox = None,
     trace_modules: list[ModuleType] = [],
@@ -63,7 +60,6 @@ def compile(
     metadata: list[CompileMetadata] | None = None,
     dialects: list[CompileDialect] | None = None,
     access: PredictorAccess | None = None,
-    distribution: PredictorDistribution | None = None,
     **kwargs
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """
@@ -71,6 +67,7 @@ def compile(
 
     Parameters:
         tag (str): Predictor tag.
+        display_name (str): Predictor display name.
         description (str): Predictor description. MUST be less than 100 characters long.
         sandbox (Sandbox): Sandbox to compile the function.
         trace_modules (list): Modules to trace and compile.
@@ -78,7 +75,6 @@ def compile(
         metadata (list): Metadata to use when compiling the function.
         dialects (list): Custom dialects to use when compiling the function.
         access (PredictorAccess): Predictor access.
-        distribution (PredictorDistribution): Predictor distribution.
     """
     def decorator(func: Callable):
         # Check type
@@ -89,11 +85,11 @@ def compile(
         # Gather metadata
         spec = PredictorSpec(
             tag=tag,
+            display_name=display_name,
             description=description,
             sandbox=sandbox if sandbox is not None else Sandbox(),
             targets=targets,
             access=access,
-            distribution=distribution,
             trace_modules=trace_modules,
             metadata=metadata,
             dialects=dialects,

@@ -51,6 +51,7 @@ class Parameter(BaseModel, **ConfigDict(arbitrary_types_allowed=True)):
         value_schema (dict): Parameter JSON schema. This is only populated for `list` and `dict` parameters.
         sample_rate (int): Audio sample rate in Hertz.
         context_length (int): Maximum context length in tokens per text input or chat conversation.
+        content_type (str): Parameter content type.
     """
     name: str = Field(description="Parameter name.")
     dtype: Dtype | None = Field(
@@ -112,6 +113,12 @@ class Parameter(BaseModel, **ConfigDict(arbitrary_types_allowed=True)):
         serialization_alias="contextLength",
         validation_alias=AliasChoices("context_length", "contextLength"),
         gt=0
+    )
+    content_type: str | None = Field(
+        default=None,
+        description="Parameter content type.",
+        serialization_alias="contentType",
+        validate_default=AliasChoices("content_type", "contentType")
     )
 
     @classmethod
@@ -282,6 +289,7 @@ class Parameter(BaseModel, **ConfigDict(arbitrary_types_allowed=True)):
         cls,
         *,
         description: str,
+        content_type: str | None=None,
         **kwargs
     ) -> Parameter:
         """
@@ -291,5 +299,6 @@ class Parameter(BaseModel, **ConfigDict(arbitrary_types_allowed=True)):
             name="",
             description=description,
             denotation="3d",
+            content_type=content_type,
             **kwargs
         )

@@ -4,14 +4,13 @@
 #
 
 from __future__ import annotations
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 from typing import Literal
 
 from .parameter import Parameter
 from .user import User
 
 PredictorAccess = Literal["public", "private", "unlisted"]
-PredictorDistribution = Literal["hosted", "community"]
 PredictorStatus = Literal["compiling", "active", "archived"]
 
 class Predictor(BaseModel):
@@ -22,6 +21,7 @@ class Predictor(BaseModel):
         tag (str): Predictor tag.
         owner (User): Predictor owner.
         name (str): Predictor name.
+        display_name (str): Predictor display name.
         description (str): Predictor description.
         status (PredictorStatus): Predictor status.
         access (PredictorAccess): Predictor access.
@@ -31,6 +31,7 @@ class Predictor(BaseModel):
     tag: str = Field(description="Predictor tag.")
     owner: User = Field(description="Predictor owner.")    
     name: str = Field(description="Predictor name.")
+    display_name: str = Field(description="Predictor display name.", validation_alias=AliasChoices("display_name", "displayName"))
     description: str = Field(description="Predictor description.")
     status: PredictorStatus = Field(description="Predictor status.")
     access: PredictorAccess = Field(description="Predictor access.")
